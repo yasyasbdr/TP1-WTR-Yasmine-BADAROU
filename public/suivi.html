@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Suivi de commande</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; }
+    #status { font-size: 2rem; font-weight: bold; }
+    #log li { color: #555; }
+  </style>
+</head>
+<body>
+  <a href="/">Retour à la boutique</a>
+  <h1>Commande n°<span id="order-id"></span></h1>
+  <p id="status">Chargement...</p>
+  <p id="info"></p>
+  <h2>Historique</h2>
+  <ul id="log"></ul>
+
+  <script>
+    const orderId = new URLSearchParams(location.search).get("id");
+    const labels = { preparing: "En préparation", shipped: "Expédiée", delivered: "Livrée", cancelled: "Annulée" };
+    const statusText = document.getElementById("status");
+    const info = document.getElementById("info");
+    const log = document.getElementById("log");
+    document.getElementById("order-id").textContent = orderId;
+
+    const source = new EventSource(`/orders/${orderId}/events`);
+
+    function showOrder(event) {
+      const order = JSON.parse(event.data);
+      statusText.textContent = labels[order.status];
+
+      const line = document.createElement("li");
+      line.textContent = `${new Date().toLocaleTimeString()} : ${event.type} (${labels[order.status]})`;
+      log.prepend(line);
+
+      // Commande terminée : on ferme pour que le navigateur ne se reconnecte pas
+      if (order.status === "delivered" || order.status === "cancelled") {
+        source.close();
+        info.textContent = "Suivi terminé.";
+      }
+    }
+
+    for (const name of ["order-state", "order-created", "order-status-changed", "order-cancelled"]) {
+      source.addEventListener(name, showOrder);
+    }
+
+    source.onopen = () => { info.textContent = "Connecté, mise à jour en direct."; };
+    source.onerror = () => {
+      if (source.readyState === EventSource.CLOSED) info.textContent = "Suivi terminé.";
+      else info.textContent = "Connexion perdue, nouvelle tentative dans 5 s...";
+    };
+
+    window.addEventListener("pagehide", () => source.close());
+  </script>
+</body>
+</html>

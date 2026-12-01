@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Boutique</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 40px auto; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 24px; }
+    td, th { border: 1px solid #ccc; padding: 6px; text-align: left; }
+    #error { color: crimson; }
+  </style>
+</head>
+<body>
+  <h1>Boutique</h1>
+
+  <h2>Produits</h2>
+  <table><thead><tr><th>Id</th><th>Nom</th><th>Stock</th></tr></thead><tbody id="products"></tbody></table>
+
+  <h2>Passer une commande</h2>
+  <form id="order-form">
+    <select id="user"></select>
+    <select id="product"></select>
+    <input id="quantity" type="number" min="1" value="1">
+    <button>Commander</button>
+  </form>
+  <p id="error"></p>
+
+  <h2>Commandes</h2>
+  <table>
+    <thead><tr><th>Id</th><th>Client</th><th>Produit</th><th>Qté</th><th>Statut</th><th>Actions</th></tr></thead>
+    <tbody id="orders"></tbody>
+  </table>
+
+  <script>
+    const labels = { preparing: "En préparation", shipped: "Expédiée", delivered: "Livrée", cancelled: "Annulée" };
+    let users = [];
+    let products = [];
+    let orders = [];
+
+    function renderProducts() {
+      document.getElementById("products").innerHTML = products
+        .map((p) => `<tr><td>${p.id}</td><td>${p.name}</td><td>${p.stock}</td></tr>`).join("");
+    }
+
+    function renderOrders() {
+      document.getElementById("orders").innerHTML = orders.map((o) => {
+        const user = users.find((u) => u.id === o.userId);
+        const product = products.find((p) => p.id === o.productId);
+        let actions = `<a href="/suivi.html?id=${o.id}">Suivre</a>`;
+        if (o.status === "preparing") {
+          actions += ` <button onclick="setStatus(${o.id}, 'shipped')">Expédier</button>`;
+          actions += ` <button onclick="setStatus(${o.id}, 'cancelled')">Annuler</button>`;
+        }
+        return `<tr><td>${o.id}</td><td>${user?.name}</td><td>${product?.name}</td>
+          <td>${o.quantity}</td><td>${labels[o.status]}</td><td>${actions}</td></tr>`;
+      }).join("");
+    }
+
+    async function setStatus(id, status) {
+      const res = await fetch(`/orders/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      document.getElementById("error").textContent = res.ok ? "" : (await res.json()).error;
+    }
+
+    document.getElementById("order-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: Number(document.getElementById("user").value),
+          productId: Number(document.getElementById("product").value),
+          quantity: Number(document.getElementById("quantity").value),
+        }),
+      });
+      document.getElementById("error").textContent = res.ok ? "" : (await res.json()).error;
+    });
+
+    async function start() {
+      [users, products, orders] = await Promise.all(
+        ["/users", "/products", "/orders"].map((url) => fetch(url).then((r) => r.json()))
+      );
+      document.getElementById("user").innerHTML = users.map((u) => `<option value="${u.id}">${u.name}</option>`).join("");
+      document.getElementById("product").innerHTML = products.map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
+      renderProducts();
+      renderOrders();
+
+      // La boutique écoute tout le flux : commandes et stock
+      const source = new EventSource("/events");
+
+      function updateOrder(e) {
+        const order = JSON.parse(e.data);
+        orders = orders.filter((o) => o.id !== order.id).concat(order).sort((a, b) => a.id - b.id);
+        renderOrders();
+      }
+
+      source.addEventListener("order-created", updateOrder);
+      source.addEventListener("order-status-changed", updateOrder);
+      source.addEventListener("order-cancelled", updateOrder);
+      source.addEventListener("stock-updated", (e) => {
+        const product = JSON.parse(e.data);
+        products = products.map((p) => (p.id === product.id ? product : p));
+        renderProducts();
+      });
+    }
+
+    start();
+  </script>
+</body>
+</html>
