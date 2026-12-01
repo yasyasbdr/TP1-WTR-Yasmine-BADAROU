@@ -12,8 +12,8 @@ app.use(express.static("public"));
 const db = new JsonDB(new Config("data/db", true, true, "/"));
 
 const startUsers: User[] = [
-  { id: 1, name: "Ada Lovelace", username: "ada", email: "ada@example.com" },
-  { id: 2, name: "Alan Turing", username: "alan", email: "alan@example.com" },
+  { id: 1, name: "Yasmine Badarou", username: "yasmine", email: "yasmine@example.com" },
+  { id: 2, name: "Emmanuel Macron", username: "emmanuel", email: "emmanuel@example.com" },
 ];
 
 const startProducts: Product[] = [
